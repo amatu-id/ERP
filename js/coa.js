@@ -50,7 +50,7 @@ const COA_BASE = [
   ['221.01', 'Kredit Investasi', 'L', 'C', 'fin'], ['222.01', 'Hutang Sewa Pembiayaan (Leasing)', 'L', 'C', 'fin'], ['223.01', 'Hutang Pemegang Saham', 'L', 'C', 'fin'],
   ['3', 'EKUITAS', 'E', 'C', '', 1],
   ['311.01', 'Modal Disetor', 'E', 'C', 'fin'], ['321.01', 'Selisih Revaluasi Aset Tetap', 'E', 'C', 'non'],
-  ['331.01', 'Laba Ditahan', 'E', 'C', 'non'], ['332.01', 'Laba Tahun Berjalan', 'E', 'C', 'non'], ['333.01', 'Penyesuaian Saldo Awal', 'E', 'C', 'non'], ['334.01', 'Dividen', 'E', 'D', 'fin'],
+  ['331.01', 'Laba Ditahan', 'E', 'C', 'non'], ['332.01', 'Laba Tahun Berjalan', 'E', 'C', 'non'], ['333.01', 'Penyesuaian Saldo Awal', 'E', 'C', 'non'], ['333.02', 'Biaya Dibayar di Luar Sistem (Data Lama)', 'E', 'C', 'non'], ['334.01', 'Dividen', 'E', 'D', 'fin'],
   ['4', 'PENDAPATAN USAHA', 'R', 'C', '', 1],
   ['411.01', 'Pendapatan Proyek', 'R', 'C', 'op'], ['411.02', 'Pendapatan Unit - Penjualan Produk', 'R', 'C', 'op'], ['411.03', 'Pendapatan Sewa Alat & Kendaraan (DPK)', 'R', 'C', 'op'],
   ['411.04', 'Pendapatan Unit ke Proyek (Internal)', 'R', 'C', 'op'], ['411.05', 'Pendapatan Usaha Lain', 'R', 'C', 'op'],

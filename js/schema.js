@@ -124,6 +124,8 @@ def('si', {
     const d = doc.data, t = totals(d), out = [], ar = AC.ar(d);
     out.push({ a: ar, d: t.total, ref: doc.id, pty: d.cust }, { a: AC.um(d), d: t.um, ref: d.ref, pty: d.cust }, { a: AC.rev(d), c: t.sub }, { a: '214.06', c: t.ppn });
     (d.lines || []).forEach(l => { const v = l.sd ? ctx.L.lineCost[l.sd + '|' + l.sk] : 0; if (v) out.push({ a: AC.hpp(d), d: v, ket: 'HPP' }, { a: '116.08', c: v }); });
+    // data lama: harga pokok dari laporan penjualan, biayanya dibayar sebelum ERP dipakai
+    const hl = round(num(d.hppLama)); if (hl) out.push({ a: AC.hpp(d), d: hl, ket: 'HPP data lama' }, { a: '333.02', c: hl });
     return out;
   },
   print: { title: 'INVOICE', sign: ['Hormat kami,'], terbilang: 1, bank: 1 },
