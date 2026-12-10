@@ -98,6 +98,7 @@ function shell() {
     <div class="main"><header class="top"><button class="ib menu" id="b-menu" aria-label="Menu">${ic('menu')}</button><div class="crumb" id="crumb"></div>
     <div class="gsrch"><span>${ic('search')}</span><input id="gq" placeholder="Cari dokumen, customer, vendor" autocomplete="off" data-tip="Pencarian cepat|Cari nomor dokumen, nama customer, vendor, item atau proyek. Tekan Enter untuk membuka hasil pertama."><div class="gres hide" id="gres"></div></div>
     <div class="sync" id="sync"></div>
+    ${bellHTML()}
     <button class="ubtn" id="b-user" data-tip="${esc(u.nama + '|' + (ROLES[u.role] || u.role) + (u.divisi ? ' · ' + u.divisi : '') + '. Klik untuk profil, ganti password atau keluar.')}"><span class="av">${esc((u.nama || u.uname).slice(0, 1).toUpperCase())}</span><span><b>${esc(u.nama)}</b><small>${esc(ROLES[u.role] || u.role)}</small></span></button></header>
     <main class="page" id="page"></main></div></div>`;
   $$('.sgrp[data-g] .sgh').forEach(b => b.onclick = () => { const g = b.parentElement; g.classList.toggle('open'); g.classList.contains('open') ? NAV_OPEN.add(g.dataset.g) : NAV_OPEN.delete(g.dataset.g); lsSet(LSP + 'nav', [...NAV_OPEN]); });
@@ -105,6 +106,7 @@ function shell() {
   $('#b-user').onclick = profileDlg;
   gsearch();
   setSync('');
+  renderBell();
 }
 function gsearch() {
   const q = $('#gq'), box = $('#gres'); let hits = [];
@@ -253,8 +255,9 @@ async function startApp() {
   await sync(!S.docs.size);
   route();
   onData(() => { buildCOA(); refresh(); });
-  clearInterval(S.timer); S.timer = setInterval(() => sync(), 30000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+  N.first = true; N.list = []; N.ver = ''; notifPull();
+  clearInterval(S.timer); S.timer = setInterval(() => { sync(); notifPull(); }, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { sync(); notifPull(); } });
 }
 window.addEventListener('hashchange', () => { if (S.user && $('#page')) route(); });
 startApp();

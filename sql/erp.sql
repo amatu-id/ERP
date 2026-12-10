@@ -194,7 +194,7 @@ begin
       insert into erp_hist(doc_id, kind, act, by, old, old_st, new_st, no)
       values (x->>'id', x->>'kind',
         case when not had then 'new' when ndel and not o.del then 'del' when ost is distinct from nst then 'st' else 'edit' end,
-        u.uname, case when had then jsonb_build_object('kind', o.kind, 'data', o.data, 'by', o.by, 'at', o.at, 'del', o.del) end,
+        u.uname, case when had then (to_jsonb(o) - 'id' - 'seq' - 'created') end,
         ost, nst, coalesce(ndata->>'no', ndata->>'kode', ndata->>'nama'));
     end if;
     insert into erp_docs(id, kind, data, by, at, del)
@@ -326,7 +326,7 @@ begin
   end if;
   update erp_hist set rev_by = u.uname, rev_at = now() where id = h.id;
   insert into erp_hist(doc_id, kind, act, by, old, old_st, new_st, no, ref)
-    values (h.doc_id, h.kind, 'revert', u.uname, case when had then jsonb_build_object('kind', o.kind, 'data', o.data, 'by', o.by, 'at', o.at, 'del', o.del) end,
+    values (h.doc_id, h.kind, 'revert', u.uname, case when had then (to_jsonb(o) - 'id' - 'seq' - 'created') end,
       h.new_st, h.old_st, h.no, h.id);
   return jsonb_build_object('ok', true);
 end $$;
