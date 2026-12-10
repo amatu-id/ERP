@@ -1,6 +1,13 @@
 /* Laporan: akuntansi, penjualan, pembelian, produksi & stok, proyek, aset. Tampil di layar, PDF dan Excel. */
 'use strict';
-const RF = Object.assign({ from: today().slice(0, 4) + '-01-01', to: today(), unit: '', bc: '', proj: '', acc: '111.04', item: '', mode: 'global', cust: '' }, lsGet(LSP + 'rf', {}));
+const RF = (() => { // tanggal akhir yang disimpan = "hari ini" saat disimpan → bergeser ke hari ini, supaya dokumen baru tidak tersembunyi
+  const o = lsGet(LSP + 'rf', {});
+  if (!o.toDay || o.to === o.toDay) o.to = today();
+  if (o.from && o.from > o.to) o.from = o.to.slice(0, 4) + '-01-01';
+  delete o.toDay; o.q = ''; o.jkind = '';
+  return Object.assign({ from: today().slice(0, 4) + '-01-01', to: today(), unit: '', bc: '', proj: '', acc: '111.04', item: '', mode: 'global', cust: '', q: '', jkind: '', memo: '1' }, o);
+})();
+const saveRF = () => lsSet(LSP + 'rf', Object.assign({}, RF, { q: '', jkind: '', toDay: today() }));
 const R = {}; // definisi laporan
 const rep = (k, o) => { R[k] = Object.assign({ k, f: ['range', 'unit', 'bc'] }, o); };
 const row = (c, o = {}) => Object.assign({ c }, o);
@@ -87,16 +94,42 @@ rep('bb', {
     return { head: ['Tanggal', 'Nomor', 'Keterangan', 'Unit', 'Debit', 'Kredit', 'Saldo'], rows, sub: f.acc + ' ' + (a.nama || ''), orient: 'l' };
   },
 });
+/* Daftar Jurnal: terbaru di atas, ikut sinkron otomatis. Dokumen aktif yang belum/tidak berjurnal (mis. Sales Order) tampil sebagai memo
+   supaya alur administrasi SO → SJ → Invoice → Kas Masuk terlihat utuh di satu daftar. */
+const refChain = d => { const out = []; let x = d, n = 0; while (x && x.data.ref && n++ < 4) { x = D.get(x.data.ref); if (x) out.push(x.data.no || ''); } return out; }; // nomor dokumen sumber: CI → INV → SO
+const jrHay = (j, ls) => { const d = D.get(j.id); return [j.no, j.ket, DT[j.kind] && DT[j.kind].t, d ? partyName(d) : '', ...(d ? refChain(d) : []), j.by, ...(ls || []).flatMap(l => [l.a, accName(l.a), l.ket])].join(' ').toLowerCase(); };
+const qMatch = (hay, q) => !q || q.toLowerCase().split(/\s+/).filter(Boolean).every(w => hay.includes(w));
 rep('jr', {
-  t: 'Daftar Jurnal', grp: 'Akuntansi', f: ['range', 'unit', 'bc'], tip: 'Daftar Jurnal|Semua jurnal otomatis dari dokumen yang sudah Posting, beserta jurnal umum.',
+  t: 'Daftar Jurnal', grp: 'Akuntansi', f: ['range', 'unit', 'bc', 'jkind', 'memo', 'q'], tip: 'Daftar Jurnal|Semua jurnal otomatis dari dokumen yang sudah Posting, beserta jurnal umum. Terbaru di atas dan diperbarui otomatis setiap ada dokumen baru. Dokumen yang belum/tidak membentuk jurnal (mis. Sales Order) tampil sebagai memo.',
   run(f) {
-    const rows = []; let td = 0, tc = 0;
-    ledger().jr.filter(j => (!f.from || j.tgl >= f.from) && (!f.to || j.tgl <= f.to)).forEach(j => {
-      const ls = j.lines.filter(l => (!f.unit || segOf(l) === f.unit) && (!f.bc || l.bc === f.bc)); if (!ls.length) return;
-      rows.push(row([fmtD(j.tgl), j.no || '', DT[j.kind].t + (j.ket && j.ket !== DT[j.kind].t ? ' · ' + j.ket.slice(0, 60) : ''), '', ''], { k: 'sub', href: `#/d/${j.kind}/${j.id}` }));
-      ls.forEach(l => { td += l.d; tc += l.c; rows.push(row(['', l.a, accName(l.a) + (l.ket ? ' · ' + l.ket : ''), l.d, l.c], { ind: l.c ? 2 : 1 })); });
+    const L = ledger(), inR = t => (!f.from || t >= f.from) && (!f.to || t <= f.to), seg = (u, b) => (!f.unit || u === f.unit) && (!f.bc || b === f.bc);
+    const ents = [];
+    L.jr.forEach(j => {
+      if (!inR(j.tgl || '') || (f.jkind && j.kind !== f.jkind)) return;
+      const ls = j.lines.filter(l => seg(segOf(l), l.bc)); if (!ls.length) return;
+      if (f.q && !qMatch(jrHay(j, ls), f.q)) return;
+      ents.push({ j, ls });
     });
-    return { head: ['Tanggal', 'Akun', 'Keterangan', 'Debit', 'Kredit'], rows: rows.slice(0, 4000), foot: ['', '', 'Total', td, tc], orient: 'l', note: rows.length > 4000 ? 'Dipotong 4.000 baris; persempit periode.' : '' };
+    const errIds = new Set(L.errs.map(e => e.doc.id));
+    if (f.memo !== '0') {
+      L.memo.forEach(m => { if (inR(m.tgl) && (!f.jkind || m.kind === f.jkind) && seg(m.unit, m.bc) && (!f.q || qMatch(jrHay(m) + ' ' + m.msg.toLowerCase(), f.q))) ents.push({ j: m }); });
+      L.errs.forEach(e => { const d = e.doc, m = { id: d.id, kind: d.kind, no: d.data.no, tgl: d.data.tgl || '', ket: d.data.ket || DT[d.kind].t, msg: 'Gagal dijurnal: ' + e.msg, created: d.created || '', at: d.at || '', by: d.by || '', memo: 1, err: 1 }; if (inR(m.tgl) && (!f.jkind || m.kind === f.jkind) && seg(d.data.proj ? 'PRY' : d.data.unit || 'HO', d.data.bc || '') && (!f.q || qMatch(jrHay(m), f.q))) ents.push({ j: m }); });
+    }
+    ents.sort((a, b) => (b.j.tgl || '').localeCompare(a.j.tgl || '') || (b.j.created || b.j.at || '').localeCompare(a.j.created || a.j.at || '') || (b.j.no || '').localeCompare(a.j.no || ''));
+    const rows = []; let td = 0, tc = 0, nj = 0, nm = 0, cut = 0;
+    ents.forEach(({ j, ls }) => {
+      if (ls) { nj++; ls.forEach(l => { td += l.d; tc += l.c; }); } else nm++;
+      if (rows.length >= 4000) { cut++; return; }
+      const d = D.get(j.id), x = d ? d.data : {}, r = x.ref && D.get(x.ref), pn = d ? partyName(d) : '';
+      const head = DT[j.kind].t + (pn ? ' · ' + pn : '') + (r && r.data.no ? ' · dari ' + r.data.no : '') + (j.ket && j.ket !== DT[j.kind].t ? ' · ' + j.ket.slice(0, 60) : '');
+      if (!ls) { rows.push(row([fmtD(j.tgl), j.no || '', head, '', ''], { k: 'sub', href: `#/d/${j.kind}/${j.id}` }), row(['', j.err ? 'GAGAL' : 'MEMO', j.msg, '', ''], { ind: 1, k: j.err ? 'bad' : 'memo', href: `#/d/${j.kind}/${j.id}` })); return; }
+      rows.push(row([fmtD(j.tgl), j.no || '', head, '', ''], { k: 'sub', href: `#/d/${j.kind}/${j.id}` }));
+      ls.forEach(l => rows.push(row(['', l.a, accName(l.a) + (l.ket ? ' · ' + l.ket : ''), l.d, l.c], { ind: l.c ? 2 : 1 })));
+    });
+    const notes = [`${nj.toLocaleString('id-ID')} jurnal` + (nm ? ` · ${nm.toLocaleString('id-ID')} dokumen tanpa jurnal (memo)` : '') + ' · terbaru di atas, diperbarui otomatis saat ada dokumen baru.'];
+    if (cut) notes.push(`Dipotong 4.000 baris (${cut.toLocaleString('id-ID')} dokumen lama tidak tampil); persempit periode atau gunakan pencarian.`);
+    if (errIds.size) notes.push(`${errIds.size} dokumen gagal dijurnal, ditandai GAGAL.`);
+    return { head: ['Tanggal', 'Akun', 'Keterangan', 'Debit', 'Kredit'], rows, foot: ['', '', 'Total', td, tc], orient: 'l', note: notes.join(' ') };
   },
 });
 rep('ak', {
@@ -330,12 +363,15 @@ function reportView(k, el, q) {
   if (fl.includes('cash')) fh.push(`<select id="rf-acc" data-tip="Kas/bank|Rekening yang ditampilkan.">${CASH().map(a => `<option value="${a.kode}" ${RF.acc === a.kode ? 'selected' : ''}>${a.kode} ${esc(a.nama)}</option>`).join('')}</select>`);
   if (fl.includes('item')) fh.push(`<select id="rf-item" data-tip="Item|Barang yang ditampilkan."><option value="">Pilih item</option>${optsOf('item', RF.item, null, false)}</select>`);
   if (fl.includes('mode')) fh.push(`<div class="seg">${[['global', 'Total', 'Satu kolom total'], ['unit', 'Per unit', 'Kolom AMP, CMP, SCP, PCP, DPK, Proyek, HO'], ['bulan', 'Per bulan', 'Kolom Januari–Desember tahun laporan']].map(m => `<button data-m="${m[0]}" class="${RF.mode === m[0] ? 'on' : ''}" data-tip="${esc(m[1] + '|' + m[2])}">${m[1]}</button>`).join('')}</div>`);
+  if (fl.includes('jkind')) { const ks = Object.keys(DT).filter(k => DT[k].jr || ['so', 'sph', 'po', 'spk', 'wo', 'bppb', 'pgj'].includes(k)).sort((a, b) => DT[a].t.localeCompare(DT[b].t)); fh.push(`<select id="rf-jkind" data-tip="Jenis dokumen|Tampilkan satu jenis dokumen saja."><option value="">Semua dokumen</option>${ks.map(k => `<option value="${k}" ${RF.jkind === k ? 'selected' : ''}>${esc(DT[k].t)}</option>`).join('')}</select>`); }
+  if (fl.includes('memo')) fh.push(`<label class="chk" data-tip="Dokumen tanpa jurnal|Tampilkan juga dokumen yang belum/tidak membentuk jurnal: Sales Order, PO, dokumen menunggu Posting, Surat Jalan bernilai Rp0."><input type="checkbox" id="rf-memo" ${RF.memo !== '0' ? 'checked' : ''}> Termasuk dokumen tanpa jurnal</label>`);
+  if (fl.includes('q')) fh.push(`<input type="search" id="rf-qs" placeholder="Cari nomor, customer, akun, keterangan" value="${esc(RF.q || '')}" style="min-width:240px" data-tip="Cari di jurnal|Nomor dokumen (mis. SO/AMP/2612/0001 juga menemukan SJ/Invoice/Kas Masuk turunannya), nama customer/vendor, kode/nama akun, keterangan, pembuat. Beberapa kata = semua harus cocok.">`);
   if (fl.includes('mode2')) fh.push(`<div class="seg">${[['cust', 'Customer'], ['produk', 'Produk'], ['unit', 'Unit']].map(m => `<button data-m="${m[0]}" class="${(RF.mode === m[0] || (m[0] === 'cust' && !['produk', 'unit'].includes(RF.mode))) ? 'on' : ''}">${m[1]}</button>`).join('')}</div>`);
   el.innerHTML = `<div class="ph"><div><a href="#/r" class="muted" style="font-size:12px">Laporan</a><h1 data-tip="${esc(r.tip || '')}">${esc(r.t)}</h1></div><div class="tools"><button class="btn" id="rf-pdf" data-tip="PDF|Unduh laporan dengan kop perusahaan.">${ic('print')}PDF</button><button class="btn" id="rf-xls" data-tip="Excel|Unduh data laporan.">${ic('dl')}Excel</button></div></div>
     <div class="fbar">${fh.join('')}</div><div id="rf-out"></div>`;
   let last = null;
   const run = () => {
-    lsSet(LSP + 'rf', RF);
+    saveRF();
     let res; try { res = r.run(Object.assign({}, RF, { mode: fl.includes('mode2') && !['produk', 'unit', 'cust'].includes(RF.mode) ? 'cust' : RF.mode })); } catch (e) { console.error(e); $('#rf-out', el).innerHTML = `<div class="err">Gagal menyusun laporan: ${esc(e.message)}</div>`; return; }
     last = res;
     const isNum = v => typeof v === 'number';
@@ -347,6 +383,9 @@ function reportView(k, el, q) {
     $$('tr[data-acc]', el).forEach(t => t.onclick = () => { RF.acc = t.dataset.acc; location.hash = '#/r/bb'; });
   };
   const bind = (id, k) => { const x = $(id, el); if (x) x.onchange = () => { RF[k] = x.value; run(); }; };
+  bind('#rf-jkind', 'jkind');
+  const mc = $('#rf-memo', el); if (mc) mc.onchange = () => { RF.memo = mc.checked ? '1' : '0'; run(); };
+  const qs = $('#rf-qs', el); if (qs) qs.oninput = debounce(() => { RF.q = qs.value.trim(); run(); }, 250);
   bind('#rf-from', 'from'); bind('#rf-to', 'to'); bind('#rf-unit', 'unit'); bind('#rf-bc', 'bc'); bind('#rf-proj', 'proj'); bind('#rf-acc', 'acc'); bind('#rf-item', 'item');
   const qp = $('#rf-q', el); if (qp) qp.onchange = () => { const t = today(), y = +t.slice(0, 4), m = t.slice(0, 7); const pm = new Date(y, +t.slice(5, 7) - 2, 1); const pms = pm.getFullYear() + '-' + String(pm.getMonth() + 1).padStart(2, '0'); ({ m: () => { RF.from = m + '-01'; RF.to = t; }, pm: () => { RF.from = pms + '-01'; RF.to = monthEnd(pms); }, y: () => { RF.from = y + '-01-01'; RF.to = t; }, py: () => { RF.from = (y - 1) + '-01-01'; RF.to = (y - 1) + '-12-31'; }, all: () => { RF.from = '2000-01-01'; RF.to = t; } })[qp.value](); $('#rf-from', el).value = RF.from; $('#rf-to', el).value = RF.to; qp.value = ''; run(); };
   $$('[data-m]', el).forEach(b => b.onclick = () => { RF.mode = b.dataset.m; $$('[data-m]', el).forEach(x => x.classList.toggle('on', x === b)); run(); });

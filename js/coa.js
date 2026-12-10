@@ -132,12 +132,37 @@ const GLJR = {
 const jrOf = d => d.data.glJr ? GLJR[d.kind] : !d.data.noJr && DT[d.kind] && DT[d.kind].jr;
 const KORDER = { ju: 0, aset: 1, stk: 2, rcv: 3, ops: 4, pi: 5, dc: 6, umb: 7, mu: 8, pr: 9, sj: 10, ts: 11, opn: 12, si: 13, ip: 14, ro: 15, kb: 16, kbr: 17, gaji: 18, dep: 19, ci: 20, co: 21, tf: 22 };
 let LEDGER = null, LEDGER_VER = -1;
+/* memo Daftar Jurnal: dokumen yang tercatat di alur administrasi tetapi (belum) membentuk jurnal */
+const MEMO_ADM = {
+  so: 'Pesanan penjualan tidak menimbulkan jurnal. HPP terbentuk saat Surat Jalan diposting; piutang, pendapatan dan PPN saat Sales Invoice diposting.',
+  sph: 'Penawaran harga belum menimbulkan jurnal. Lanjutkan ke Sales Order.',
+  wo: 'Perintah produksi. Jurnal terbentuk dari Pemakaian Bahan dan Hasil Produksi.',
+  bppb: 'Permintaan barang. Jurnal terbentuk saat barang diterima atau faktur pembelian diposting.',
+  po: 'Komitmen pembelian. Jurnal terbentuk saat Penerimaan Barang / Faktur Pembelian diposting.',
+  spk: 'Komitmen subkon. Jurnal terbentuk saat Opname SPK / Faktur Pembelian diposting.',
+  rab: 'Anggaran proyek, tanpa jurnal.', rap: 'Anggaran pelaksanaan proyek, tanpa jurnal.', rapu: 'Anggaran, tanpa jurnal.',
+  pgj: 'Pengajuan pembayaran. Jurnal terbentuk saat Kas Keluar diposting.',
+  mt: 'Catatan perawatan alat. Biaya riil dijurnal lewat BPPB → PO/SPK.',
+};
+function memoOf(d, why) {
+  const x = d.data;
+  const its = (x.lines || []).map(l => (itemOf(l.item) || {}).nama).filter(Boolean);
+  const msg = why === 'nol' ? (d.kind === 'sj' || d.kind === 'mu' ? `Diposting, tetapi HPP Rp0: ${its.join(', ') || 'barang'} di gudang ${whOf(x)} belum punya nilai stok (isi saldo awal / Hasil Produksi / Penerimaan Barang, atau pilih basecamp yang benar). Jurnal HPP terbentuk otomatis setelah stok bernilai.` : 'Diposting dengan nilai Rp0, tidak ada baris jurnal.')
+    : why === 'tunggu' ? `Status ${({ diajukan: 'Diajukan', disetujui: 'Disetujui', selesai: 'Selesai', rpb: 'Rencana Bayar' })[x.st] || x.st}: jurnal terbentuk otomatis saat dokumen diposting.`
+    : MEMO_ADM[d.kind] || 'Dokumen administrasi tanpa nilai akuntansi.';
+  return { id: d.id, kind: d.kind, no: x.no, tgl: x.tgl || '', ket: x.ket || DT[d.kind].t, unit: x.proj ? 'PRY' : x.unit || 'HO', bc: x.bc || '', why, msg, created: d.created || '', at: d.at || '', by: d.by || '', memo: 1 };
+}
 function ledger() {
   if (LEDGER && LEDGER_VER === S.ver) return LEDGER;
   buildCOA();
-  const L = { jr: [], moves: [], cost: {}, ar: {}, ap: {}, errs: [], stock: {}, lineCost: {} };
+  const L = { jr: [], memo: [], moves: [], cost: {}, ar: {}, ap: {}, errs: [], stock: {}, lineCost: {} };
   const docs = [];
-  for (const d of S.docs.values()) if (!d.del && d.data.st === 'posted' && jrOf(d)) docs.push(d); // noJr: arsip Graylite, tidak dijurnal; glJr: jurnal proyek Graylite
+  for (const d of S.docs.values()) {
+    if (d.del || !DT[d.kind]) continue;
+    const st = d.data.st || 'draft', jf = jrOf(d);
+    if (st === 'posted' && jf) docs.push(d); // noJr: arsip Graylite, tidak dijurnal; glJr: jurnal proyek Graylite
+    else if (DT[d.kind].flow !== 'none' && !d.data.noJr && ['diajukan', 'disetujui', 'posted', 'selesai', 'rpb'].includes(st)) L.memo.push(memoOf(d, jf ? 'tunggu' : 'adm')); // dokumen aktif tanpa jurnal: tampil di Daftar Jurnal sebagai memo
+  }
   docs.sort((a, b) => (a.data.tgl || '').localeCompare(b.data.tgl || '') || (KORDER[a.kind] ?? 50) - (KORDER[b.kind] ?? 50) || (a.created || '').localeCompare(b.created || ''));
   const st = L.stock; // kunci item|gudang → {q, v}
   const ctx = {
@@ -159,11 +184,11 @@ function ledger() {
       if (x.d < 0) { x.c -= x.d; x.d = 0; } if (x.c < 0) { x.d -= x.c; x.c = 0; }
       return x;
     });
-    if (!lines.length) continue;
+    if (!lines.length) { L.memo.push(memoOf(d, 'nol')); continue; }
     const td = sum(lines, l => l.d), tc = sum(lines, l => l.c);
     if (Math.abs(td - tc) > 1) L.errs.push({ doc: d, msg: `Jurnal tidak seimbang: debit ${rp(td)} kredit ${rp(tc)}` });
     else if (Math.abs(td - tc) > 0.004) lines[lines.length - 1][td > tc ? 'c' : 'd'] += Math.abs(td - tc);
-    const j = { id: d.id, kind: d.kind, no: d.data.no, tgl: d.data.tgl, ket: d.data.ket || DT[d.kind].t, lines };
+    const j = { id: d.id, kind: d.kind, no: d.data.no, tgl: d.data.tgl, ket: d.data.ket || DT[d.kind].t, lines, created: d.created || '', at: d.at || '', by: d.by || '' };
     L.jr.push(j);
     lines.forEach(l => { // buku pembantu piutang & hutang per dokumen sumber
       if (!l.ref) return;

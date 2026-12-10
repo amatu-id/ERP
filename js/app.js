@@ -73,6 +73,7 @@ async function logout() {
 /* ---------- menu ---------- */
 const NAV = [
   ['home', 'Beranda', 'home', '#/', 'Ringkasan kinerja, tugas yang menunggu tindakan Anda, dan posisi proses per unit.'],
+  ['cari', 'Cari Dokumen', 'search', '#/cari', 'Cari dokumen di semua modul: nomor, customer/vendor, keterangan, dokumen sumber, pembuat.'],
   ['road', 'Roadmap Proses', 'road', '#/roadmap', 'Lampu indikator posisi setiap pesanan, pengadaan, proyek dan kasbon: berhenti di divisi mana.'],
   ['jual', 'Marketing & Penjualan', 'tag', [['sph', 'Penawaran (SPH)'], ['so', 'Sales Order'], ['sj', 'Surat Jalan'], ['si', 'Sales Invoice'], ['ts', 'Timesheet Alat (DPK)'], ['cust', 'Customer'], ['r:sorek', 'Monitoring SO'], ['r:sph', 'Penawaran & Konversi']]],
   ['prod', 'Produksi Basecamp', 'hard', [['wo', 'Work Order'], ['mu', 'Pemakaian Bahan'], ['pr', 'Hasil Produksi'], ['bom', 'BOM / Job Mix'], ['mt', 'Perawatan Alat'], ['r:prod', 'Laporan Produksi']]],
@@ -96,7 +97,7 @@ function shell() {
     <nav class="snav">${NAV.map(n => Array.isArray(n[3]) ? `<div class="sgrp ${NAV_OPEN.has(n[0]) ? 'open' : ''}" data-g="${n[0]}"><button class="sgh">${ic(n[2])}${esc(n[1])}${ic('chev', 'ic ch')}</button><div class="sitems">${n[3].map(([k, l]) => `<a href="${navHref(k)}" data-nav="${k}" data-tip="${esc(navTip(k))}">${esc(l)}</a>`).join('')}</div></div>` : (n[0] === 'set' && !can.admin() && !can.director() ? '' : `<div class="sgrp"><a class="sgh" href="${n[3]}" data-nav="${n[0]}" data-tip="${esc(n[1] + '|' + n[4])}">${ic(n[2])}${esc(n[1])}</a></div>`)).join('')}</nav>
     <div class="sfoot">Versi 1.0 · data tersimpan di server</div></aside>
     <div class="main"><header class="top"><button class="ib menu" id="b-menu" aria-label="Menu">${ic('menu')}</button><div class="crumb" id="crumb"></div>
-    <div class="gsrch"><span>${ic('search')}</span><input id="gq" placeholder="Cari dokumen, customer, vendor" autocomplete="off" data-tip="Pencarian cepat|Cari nomor dokumen, nama customer, vendor, item atau proyek. Tekan Enter untuk membuka hasil pertama."><div class="gres hide" id="gres"></div></div>
+    <div class="gsrch"><span>${ic('search')}</span><input id="gq" placeholder="Cari dokumen, customer, vendor" autocomplete="off" data-tip="Pencarian cepat|Cari nomor dokumen, nama customer, vendor, item atau proyek. Tekan Enter untuk melihat semua hasil."><div class="gres hide" id="gres"></div></div>
     <div class="sync" id="sync"></div>
     ${bellHTML()}
     <button class="ubtn" id="b-user" data-tip="${esc(u.nama + '|' + (ROLES[u.role] || u.role) + (u.divisi ? ' · ' + u.divisi : '') + '. Klik untuk profil, ganti password atau keluar.')}"><span class="av">${esc((u.nama || u.uname).slice(0, 1).toUpperCase())}</span><span><b>${esc(u.nama)}</b><small>${esc(ROLES[u.role] || u.role)}</small></span></button></header>
@@ -108,19 +109,76 @@ function shell() {
   setSync('');
   renderBell();
 }
+/* ---------- pencarian dokumen ---------- */
+const docHay = d => { const x = d.data; return [x.no, x.kode, x.nama, x.ket, x.lokasi, x.fp, x.nopol, partyName(d), DT[d.kind].t, ST_LABEL[x.st] || '', d.by, ...refChain(d)].join(' ').toLowerCase(); };
+function docSearch(q, o = {}) { // semua kata harus cocok; nomor yang cocok di atas, lalu terbaru
+  const s = String(q || '').trim().toLowerCase(), ws = s.split(/\s+/).filter(Boolean); if (!ws.length && !o.kind && !o.st && !o.per) return [];
+  const hits = [];
+  for (const d of S.docs.values()) {
+    if (d.del || !DT[d.kind]) continue;
+    if (o.kind && d.kind !== o.kind) continue;
+    if (o.st && (d.data.st || (DT[d.kind].flow === 'none' ? '' : 'draft')) !== o.st) continue;
+    if (o.per && !(d.data.tgl || '').startsWith(o.per)) continue;
+    if (ws.length) { const h = docHay(d); if (!ws.every(w => h.includes(w))) continue; }
+    const no = String(d.data.no || d.data.kode || '').toLowerCase();
+    hits.push({ d, r: !s ? 2 : no === s ? 0 : no.includes(s) ? 1 : 2 });
+  }
+  hits.sort((a, b) => a.r - b.r || (b.d.data.tgl || '').localeCompare(a.d.data.tgl || '') || (b.d.created || b.d.at || '').localeCompare(a.d.created || a.d.at || ''));
+  return hits.map(h => h.d);
+}
 function gsearch() {
-  const q = $('#gq'), box = $('#gres'); let hits = [];
+  const q = $('#gq'), box = $('#gres');
   const run = () => {
     const s = q.value.trim().toLowerCase(); if (s.length < 2) { box.classList.add('hide'); return; }
-    hits = [];
-    for (const d of S.docs.values()) { if (d.del || !DT[d.kind]) continue; const x = d.data; const hay = ((x.no || '') + ' ' + (x.kode || '') + ' ' + (x.nama || '') + ' ' + (x.ket || '')).toLowerCase(); if (hay.includes(s) || partyName(d).toLowerCase().includes(s)) { hits.push(d); if (hits.length >= 30) break; } }
-    const navHits = NAV.flatMap(n => Array.isArray(n[3]) ? n[3].map(([k, l]) => ({ k, l })) : [{ k: n[3], l: n[1], raw: 1 }]).filter(x => x.l.toLowerCase().includes(s)).slice(0, 5);
-    box.innerHTML = navHits.map(x => `<a href="${x.raw ? x.k : navHref(x.k)}"><b>${esc(x.l)}</b><span>menu</span></a>`).join('') + hits.map(d => `<a href="${docHref(d)}"><b>${esc(d.data.no || d.data.kode || d.data.nama || '')}</b> ${esc(partyName(d) || (d.data.no ? d.data.nama || '' : ''))}<span>${esc(DT[d.kind].t)}</span></a>`).join('') || '<div class="empty">Tidak ditemukan</div>';
+    const all = docSearch(s), hits = all.slice(0, 12);
+    const navHits = NAV.flatMap(n => Array.isArray(n[3]) ? n[3].map(([k, l]) => ({ k, l })) : [{ k: n[3], l: n[1], raw: 1 }]).filter(x => x.l.toLowerCase().includes(s)).slice(0, 4);
+    box.innerHTML = navHits.map(x => `<a href="${x.raw ? x.k : navHref(x.k)}"><b>${esc(x.l)}</b><span>menu</span></a>`).join('')
+      + hits.map(d => `<a href="${docHref(d)}"><b>${esc(d.data.no || d.data.kode || d.data.nama || '')}</b> ${esc(partyName(d) || (d.data.no ? d.data.nama || '' : ''))}<span>${esc(DT[d.kind].t)}${d.data.tgl ? ' · ' + fmtD(d.data.tgl) : ''}</span></a>`).join('')
+      + (all.length ? `<a href="#/cari?q=${encodeURIComponent(q.value.trim())}" class="gall"><b>Lihat semua ${all.length.toLocaleString('id-ID')} hasil</b><span>Enter ↵</span></a>` : navHits.length ? '' : '<div class="empty">Tidak ditemukan</div>');
     box.classList.remove('hide');
   };
   q.oninput = debounce(run, 150);
-  q.onkeydown = e => { if (e.key === 'Enter') { const a = $('a', box); if (a) { location.hash = a.getAttribute('href'); box.classList.add('hide'); q.value = ''; } } if (e.key === 'Escape') box.classList.add('hide'); };
+  q.onkeydown = e => {
+    if (e.key === 'Enter') {
+      const v = q.value.trim(); if (v.length < 2) return;
+      const res = docSearch(v), exact = res[0] && String(res[0].data.no || '').toLowerCase() === v.toLowerCase();
+      location.hash = res.length === 1 || exact ? docHref(res[0]) : '#/cari?q=' + encodeURIComponent(v);
+      box.classList.add('hide'); q.value = ''; q.blur();
+    }
+    if (e.key === 'Escape') box.classList.add('hide');
+  };
   document.addEventListener('click', e => { if (!e.target.closest('.gsrch')) box.classList.add('hide'); else if (e.target.closest('#gres a')) { box.classList.add('hide'); q.value = ''; } });
+}
+const CARI = { q: '', kind: '', st: '', per: '' };
+function searchPage(el, qp) {
+  const f = CARI; if (qp.q != null) f.q = qp.q;
+  const kinds = Object.keys(DT).sort((a, b) => DT[a].t.localeCompare(DT[b].t));
+  el.innerHTML = `<div class="ph"><div><h1>Cari Dokumen</h1><p>Cari di semua modul: nomor dokumen, customer/vendor, proyek, keterangan, nomor dokumen sumber (SO → SJ → Invoice → Kas Masuk) dan nama pembuat.</p></div><div class="tools"><button class="btn" id="cs-x" data-tip="Unduh Excel|Unduh hasil pencarian.">${ic('dl')}Excel</button></div></div>
+    <div class="fbar"><input type="search" id="cs-q" placeholder="Ketik nomor, nama, keterangan…" value="${esc(f.q)}" style="min-width:300px" data-tip="Kata kunci|Beberapa kata = semua harus cocok. Contoh: AMP 2612, invoice Aan.">
+    <select id="cs-k" data-tip="Jenis dokumen|Batasi ke satu jenis."><option value="">Semua jenis</option>${kinds.map(k => `<option value="${k}" ${f.kind === k ? 'selected' : ''}>${esc(DT[k].t)}</option>`).join('')}</select>
+    <select id="cs-s" data-tip="Status|Draft, Diajukan, Disetujui, Posting, Batal."><option value="">Semua status</option>${Object.entries(ST_LABEL).map(([k, v]) => `<option value="${k}" ${f.st === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
+    <input type="month" id="cs-p" value="${esc(f.per)}" data-tip="Periode|Kosongkan untuk semua bulan."></div>
+    <div id="cs-n" class="muted" style="font-size:12px;margin:-4px 0 8px"></div><div class="tw" id="cs-t"></div>`;
+  let res = [];
+  const any = () => f.q || f.kind || f.st || f.per;
+  const draw = () => {
+    res = docSearch(f.q, f);
+    const shown = res.slice(0, 500);
+    $('#cs-n', el).textContent = !any() ? 'Ketik kata kunci atau pilih filter.' : `${res.length.toLocaleString('id-ID')} dokumen ditemukan${res.length > 500 ? ' · 500 teratas ditampilkan' : ''} · terbaru di atas.`;
+    $('#cs-t', el).innerHTML = shown.length ? `<table class="t"><thead><tr><th>Tanggal</th><th>Nomor</th><th>Jenis</th><th>Pihak</th><th>Dokumen sumber</th><th>Keterangan</th><th>Status</th><th class="num">Nilai</th></tr></thead><tbody>${shown.map(d => {
+      const x = d.data, T0 = DT[d.kind], r = x.ref && D.get(x.ref); let tot = null; try { tot = T0.total ? T0.total(x).total : null; } catch { }
+      return `<tr class="lk" data-href="${docHref(d)}"><td>${fmtD(x.tgl || '')}</td><td><b>${esc(x.no || x.kode || x.nama || '')}</b></td><td>${esc(T0.t)}</td><td>${esc(partyName(d) || (x.no ? x.nama || '' : ''))}</td><td>${r ? esc(r.data.no || r.data.nama || '') : ''}</td><td>${esc(String(x.ket || '').slice(0, 70))}</td><td>${T0.flow === 'none' ? '<span class="muted">Master</span>' : stBadge(x.st, d)}</td><td class="num">${tot != null && !isNaN(tot) ? rp(tot) : ''}</td></tr>`;
+    }).join('')}</tbody></table>` : any() ? '<div class="empty">Tidak ada dokumen yang cocok.</div>' : '';
+    $$('tr[data-href]', el).forEach(t => t.onclick = () => location.hash = t.dataset.href);
+  };
+  const qi = $('#cs-q', el);
+  qi.oninput = debounce(() => { f.q = qi.value.trim(); history.replaceState(null, '', '#/cari' + (f.q ? '?q=' + encodeURIComponent(f.q) : '')); draw(); }, 200);
+  $('#cs-k', el).onchange = e => { f.kind = e.target.value; draw(); };
+  $('#cs-s', el).onchange = e => { f.st = e.target.value; draw(); };
+  $('#cs-p', el).onchange = e => { f.per = e.target.value; draw(); };
+  $('#cs-x', el).onclick = () => xlsxExport('Pencarian dokumen', [{ name: 'Hasil', rows: [['Tanggal', 'Nomor', 'Jenis', 'Pihak', 'Dokumen sumber', 'Keterangan', 'Status', 'Nilai']].concat(res.map(d => { const x = d.data, T0 = DT[d.kind], r = x.ref && D.get(x.ref); let t = ''; try { t = T0.total ? T0.total(x).total : ''; } catch { } return [x.tgl || '', x.no || x.kode || x.nama || '', T0.t, partyName(d), r ? r.data.no || '' : '', x.ket || '', ST_LABEL[x.st] || '', t]; })) }]);
+  draw(); if (!f.q) qi.focus();
+  return draw;
 }
 function profileDlg() {
   const u = S.user;
@@ -151,6 +209,7 @@ function route() {
   else if (p[0] === 'd' && p[1]) { const T0 = DT[p[1]]; nav = p[1]; crumb = (T0 ? (navGroupOf(p[1]) ? navGroupOf(p[1]) + ' / ' : '') + '<b>' + esc(T0.t) + '</b>' : ''); if (p[2]) { formView(p[1], p[2], el, q); CUR = null; } else CUR = listView(p[1], el); }
   else if (p[0] === 'r' && p[1]) { nav = 'r:' + p[1]; crumb = 'Laporan / <b>' + esc(R[p[1]] ? R[p[1]].t : '') + '</b>'; CUR = reportView(p[1], el, q); }
   else if (p[0] === 'r') { nav = 'rep'; crumb = 'Laporan'; reportIndex(el); }
+  else if (p[0] === 'cari') { nav = 'cari'; crumb = 'Cari Dokumen'; CUR = searchPage(el, q); }
   else if (p[0] === 'sop') { nav = 'sop'; crumb = 'SOP & Prosedur'; sopPage(el); }
   else if (p[0] === 'set') { nav = 'set'; crumb = 'Pengaturan'; settings(el); }
   else el.innerHTML = '<div class="empty">Halaman tidak ditemukan.</div>';
