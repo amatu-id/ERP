@@ -141,7 +141,7 @@ h1, h2, h3, h4 { margin: 0; letter-spacing: -.01em; }
 .av { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--blue-soft); color: var(--navy); font-weight: 700; font-size: 12px; }
 .ubtn small { display: block; font-size: 11px; color: var(--muted); line-height: 1.1; text-align: left; }
 .ubtn b { display: block; font-size: 12.5px; line-height: 1.2; text-align: left; }
-.page { padding: 20px 22px 40px; animation: fade .25s var(--ease); max-width: 1500px; width: 100%; }
+.page { padding: 20px 22px 40px; animation: fade .25s var(--ease); width: 100%; max-width: none; flex: 1; box-sizing: border-box; }
 .ph { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
 .ph h1 { font-size: 20px; font-weight: 700; }
 .ph p { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
@@ -216,7 +216,7 @@ table.t { width: 100%; border-collapse: collapse; font-size: 12.8px; }
 .tag { display: inline-block; padding: 1px 7px; border-radius: 5px; background: var(--surface2); border: 1px solid var(--line); font-size: 11px; font-weight: 600; color: var(--ink2); }
 
 /* form dokumen */
-.doc { max-width: 1180px; }
+.doc { width: 100%; }
 .dhead { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
 .dhead h1 { font-size: 19px; }
 .dhead .tools { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
