@@ -87,7 +87,7 @@ function nGo(x) {
   else if (!DT[x.kind]) return toast('Jenis dokumen tidak dikenal.', 'bad');
   else if (!d || d.del) { toast('Dokumen ini sudah dihapus. Membuka daftar ' + kindName(x.kind) + '.'); h = '#/d/' + x.kind; }
   else h = docHref(d);
-  if (location.hash === h) route(); else location.hash = h;
+  if (location.hash === h) route(true); else location.hash = h;
   setTimeout(() => { const pg = $('#page'); if (pg) { pg.classList.remove('nflash'); void pg.offsetWidth; pg.classList.add('nflash'); } }, 80);
 }
 

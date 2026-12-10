@@ -61,13 +61,13 @@ function showAuth(msg, mode) {
 }
 function authLost() {
   clearInterval(S.timer); S.token = ''; lsDel(LSP + 'token'); IDB.clear(); S.docs.clear(); S.seq = 0;
-  showAuth('Sesi berakhir. Silakan masuk lagi.');
+  tabsReset(); showAuth('Sesi berakhir. Silakan masuk lagi.');
 }
 async function logout() {
   if (QUEUE.length && !(await ask('Keluar', 'Masih ada perubahan yang belum terkirim ke server. Tetap keluar?', 'Keluar', 1))) return;
   try { await rpc('erp_logout', { p_token: S.token }); } catch { }
   clearInterval(S.timer); S.token = ''; S.user = null; lsDel(LSP + 'token'); lsDel(LSP + 'user'); lsDel(LSP + 'queue'); QUEUE = []; await IDB.clear(); S.docs.clear(); S.seq = 0;
-  showAuth();
+  tabsReset(); lsDel(LSP + 'tabs'); showAuth();
 }
 
 /* ---------- menu ---------- */
@@ -87,7 +87,7 @@ const NAV = [
   ['sop', 'SOP & Prosedur', 'sop', '#/sop', 'Flowchart dan prosedur kerja per divisi, terhubung ke menu ERP.'],
   ['set', 'Pengaturan', 'gear', '#/set', 'Profil perusahaan, pengguna & hak akses, kode referral, bagan akun.'],
 ];
-const NAV_OPEN = new Set(lsGet(LSP + 'nav', ['jual']));
+const NAV_OPEN = new Set((lsGet(LSP + 'nav', ['jual']) || []).slice(0, 1)); // satu grup menu terbuka pada satu waktu
 const PAGES = { coa: ['#/coa', 'Chart of Accounts (COA)|Indeks/daftar induk seluruh akun keuangan di buku besar: hierarki induk–rinci, saldo awal, mutasi dan saldo akhir per periode akuntansi. Tambah, ubah atau nonaktifkan akun.'] };
 const navHref = x => PAGES[x] ? PAGES[x][0] : x.startsWith('r:') ? '#/r/' + x.slice(2) : '#/d/' + x;
 function navTip(x) { if (PAGES[x]) return PAGES[x][1]; if (x.startsWith('r:')) { const r = R[x.slice(2)]; return r ? r.tip || r.t : ''; } const t = DT[x]; return t ? (t.long || t.t) + '|' + (t.div ? 'Dikerjakan oleh ' + t.div + '. ' : '') + ({ appr: 'Alur: Draft → Diajukan → Disetujui' + (t.jr ? ' → Posting.' : '.'), post: 'Alur: Draft → Posting.', pgj: 'Alur: Pengajuan → Rencana Bayar → LPB direksi → Kas Keluar.', none: 'Data master.' }[t.flow] || '') : ''; }
@@ -97,14 +97,18 @@ function shell() {
   $('#app').innerHTML = `<div class="shell"><aside class="side"><div class="sbrand"><img src="assets/mark.png" onerror="this.src='assets/logo.png'" alt=""><div><b>ERP Kontraktor</b><span>${esc(company().singkat || 'PT. Armada Hada Graha')}</span></div></div>
     <nav class="snav">${NAV.map(n => Array.isArray(n[3]) ? `<div class="sgrp ${NAV_OPEN.has(n[0]) ? 'open' : ''}" data-g="${n[0]}"><button class="sgh">${ic(n[2])}${esc(n[1])}${ic('chev', 'ic ch')}</button><div class="sitems">${n[3].map(([k, l]) => `<a href="${navHref(k)}" data-nav="${k}" data-tip="${esc(navTip(k))}">${esc(l)}</a>`).join('')}</div></div>` : (n[0] === 'set' && !can.admin() && !can.director() ? '' : `<div class="sgrp"><a class="sgh" href="${n[3]}" data-nav="${n[0]}" data-tip="${esc(n[1] + '|' + n[4])}">${ic(n[2])}${esc(n[1])}</a></div>`)).join('')}</nav>
     <div class="sfoot">Versi 1.0 · data tersimpan di server</div></aside>
-    <div class="main"><header class="top"><button class="ib menu" id="b-menu" aria-label="Menu">${ic('menu')}</button><div class="crumb" id="crumb"></div>
+    <div class="main"><header class="top"><button class="ib menu" id="b-menu" aria-label="Menu" data-tip="Menu|Tampilkan atau sembunyikan menu samping (layar penuh).">${ic('menu')}</button><div class="crumb" id="crumb"></div>
     <div class="gsrch"><span>${ic('search')}</span><input id="gq" placeholder="Cari dokumen, customer, vendor" autocomplete="off" data-tip="Pencarian cepat|Cari nomor dokumen, nama customer, vendor, item atau proyek. Tekan Enter untuk melihat semua hasil."><div class="gres hide" id="gres"></div></div>
     <div class="sync" id="sync"></div>
     ${bellHTML()}
     <button class="ubtn" id="b-user" data-tip="${esc(u.nama + '|' + (ROLES[u.role] || u.role) + (u.divisi ? ' · ' + u.divisi : '') + '. Klik untuk profil, ganti password atau keluar.')}"><span class="av">${esc((u.nama || u.uname).slice(0, 1).toUpperCase())}</span><span><b>${esc(u.nama)}</b><small>${esc(ROLES[u.role] || u.role)}</small></span></button></header>
+    <nav class="tabs" id="tabs" aria-label="Tab halaman terbuka"></nav>
     <main class="page" id="page"></main></div></div>`;
-  $$('.sgrp[data-g] .sgh').forEach(b => b.onclick = () => { const g = b.parentElement; g.classList.toggle('open'); g.classList.contains('open') ? NAV_OPEN.add(g.dataset.g) : NAV_OPEN.delete(g.dataset.g); lsSet(LSP + 'nav', [...NAV_OPEN]); });
-  $('#b-menu').onclick = () => { document.body.classList.toggle('nav-open'); if (document.body.classList.contains('nav-open')) { const dm = document.createElement('div'); dm.className = 'dim'; dm.onclick = () => { document.body.classList.remove('nav-open'); dm.remove(); }; document.body.appendChild(dm); } };
+  if (lsGet(LSP + 'sideoff', false)) document.body.classList.add('side-off');
+  $$('.sgrp[data-g] .sgh').forEach(b => b.onclick = () => { const g = b.parentElement, op = !g.classList.contains('open'); navOpen(op ? g : null); });
+  $$('.snav a[data-nav]').forEach(a => a.addEventListener('click', tabNavClick));
+  $('#b-menu').onclick = () => {
+    if (innerWidth > 980) { const off = document.body.classList.toggle('side-off'); lsSet(LSP + 'sideoff', off); return; } document.body.classList.toggle('nav-open'); if (document.body.classList.contains('nav-open')) { const dm = document.createElement('div'); dm.className = 'dim'; dm.onclick = () => { document.body.classList.remove('nav-open'); dm.remove(); }; document.body.appendChild(dm); } };
   $('#b-user').onclick = profileDlg;
   gsearch();
   setSync('');
@@ -198,30 +202,37 @@ function profileDlg() {
 
 /* ---------- router ---------- */
 let CUR = null;
-function route() {
+function navOpen(gr) { // akordeon: hanya satu grup menu terbuka
+  $$('.sgrp[data-g].open').forEach(x => { if (x !== gr) x.classList.remove('open'); });
+  NAV_OPEN.clear(); if (gr) { gr.classList.add('open'); NAV_OPEN.add(gr.dataset.g); }
+  lsSet(LSP + 'nav', [...NAV_OPEN]);
+}
+function routeOf(p, q) {
+  if (!p.length) return { nav: 'home', crumb: 'Beranda', run: el => home(el) };
+  if (p[0] === 'roadmap') return { nav: 'road', crumb: 'Roadmap Proses', run: el => roadmapPage(el) };
+  if (p[0] === 'd' && p[1]) { const T0 = DT[p[1]]; return { nav: p[1], crumb: T0 ? (navGroupOf(p[1]) ? navGroupOf(p[1]) + ' / ' : '') + '<b>' + esc(T0.t) + '</b>' : '', run: el => { if (p[2]) { formView(p[1], p[2], el, q); return null; } return listView(p[1], el); } }; }
+  if (p[0] === 'r' && p[1]) return { nav: 'r:' + p[1], rep: 1, crumb: 'Laporan / <b>' + esc(R[p[1]] ? R[p[1]].t : '') + '</b>', run: el => reportView(p[1], el, q) };
+  if (p[0] === 'r') return { nav: 'rep', crumb: 'Laporan', run: el => { reportIndex(el); } };
+  if (p[0] === 'coa') return { nav: 'coa', crumb: 'Akuntansi / <b>Chart of Accounts (COA)</b>', run: el => coaPage(el, q) };
+  if (p[0] === 'cari') return { nav: 'cari', crumb: 'Cari Dokumen', run: el => searchPage(el, q) };
+  if (p[0] === 'sop') return { nav: 'sop', crumb: 'SOP & Prosedur', run: el => { sopPage(el); } };
+  if (p[0] === 'set') return { nav: 'set', crumb: 'Pengaturan', run: el => { settings(el); } };
+  return { nav: '', crumb: 'Halaman', run: el => { el.innerHTML = '<div class="empty">Halaman tidak ditemukan.</div>'; } };
+}
+function route(force) {
   const h = location.hash || '#/'; const [path, qs] = h.slice(1).split('?'); const q = Object.fromEntries(new URLSearchParams(qs || ''));
-  const p = path.split('/').filter(Boolean), el = $('#page'); if (!el) return;
+  const p = path.split('/').filter(Boolean); if (!$('#page')) return;
   document.body.classList.remove('nav-open'); const dm = $('.dim'); dm && dm.remove();
   closeModal();
-  let crumb = '', nav = '';
-  CUR = null;
-  if (!p.length) { crumb = 'Beranda'; nav = 'home'; CUR = home(el); }
-  else if (p[0] === 'roadmap') { crumb = 'Roadmap Proses'; nav = 'road'; CUR = roadmapPage(el); }
-  else if (p[0] === 'd' && p[1]) { const T0 = DT[p[1]]; nav = p[1]; crumb = (T0 ? (navGroupOf(p[1]) ? navGroupOf(p[1]) + ' / ' : '') + '<b>' + esc(T0.t) + '</b>' : ''); if (p[2]) { formView(p[1], p[2], el, q); CUR = null; } else CUR = listView(p[1], el); }
-  else if (p[0] === 'r' && p[1]) { nav = 'r:' + p[1]; crumb = 'Laporan / <b>' + esc(R[p[1]] ? R[p[1]].t : '') + '</b>'; CUR = reportView(p[1], el, q); }
-  else if (p[0] === 'r') { nav = 'rep'; crumb = 'Laporan'; reportIndex(el); }
-  else if (p[0] === 'coa') { nav = 'coa'; crumb = 'Akuntansi / <b>Chart of Accounts (COA)</b>'; CUR = coaPage(el, q); }
-  else if (p[0] === 'cari') { nav = 'cari'; crumb = 'Cari Dokumen'; CUR = searchPage(el, q); }
-  else if (p[0] === 'sop') { nav = 'sop'; crumb = 'SOP & Prosedur'; sopPage(el); }
-  else if (p[0] === 'set') { nav = 'set'; crumb = 'Pengaturan'; settings(el); }
-  else el.innerHTML = '<div class="empty">Halaman tidak ditemukan.</div>';
-  $('#crumb').innerHTML = crumb.includes('<b>') ? crumb : '<b>' + esc(crumb) + '</b>';
+  tabsInit();
+  const v = routeOf(p, q), nav = v.nav;
+  tabShow(h, v, force === true);
+  $('#crumb').innerHTML = v.crumb.includes('<b>') ? v.crumb : '<b>' + esc(v.crumb) + '</b>';
   $$('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === nav));
-  const g = $(`[data-nav="${nav}"]`); if (g) { const gr = g.closest('.sgrp[data-g]'); if (gr && !gr.classList.contains('open')) gr.classList.add('open'); }
-  window.scrollTo(0, 0);
+  const g = $(`.snav [data-nav="${nav}"]`); if (g) { const gr = g.closest('.sgrp[data-g]'); if (gr && !gr.classList.contains('open')) navOpen(gr); }
 }
 const navGroupOf = k => { const n = NAV.find(n => Array.isArray(n[3]) && n[3].some(x => x[0] === k)); return n ? n[1] : ''; };
-const refresh = debounce(() => { if (CUR && !$('#modal') && !document.activeElement.closest('.fbar') && !/\/d\/[^/]+\/[^/]+/.test(location.hash)) CUR(); }, 400);
+const refresh = debounce(() => { TABS.forEach(t => { if (t !== TAB_ON && t.cur) t.stale = true; }); if (CUR && !$('#modal') && !document.activeElement.closest('.fbar') && !/\/d\/[^/]+\/[^/]+/.test(location.hash)) CUR(); }, 400);
 
 /* ---------- beranda ---------- */
 function home(el) {

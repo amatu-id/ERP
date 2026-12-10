@@ -336,7 +336,7 @@ button[data-tip], a[data-tip] { cursor: pointer; }
 /* cetak */
 .prn { display: none; }
 @media print {
-  .side, .top, .tools, .fbar, .no-print { display: none !important; }
+  .side, .top, .tabs, .tools, .fbar, .no-print { display: none !important; }
   .shell { display: block; }
   .page { padding: 0; }
   .card { box-shadow: none; }
@@ -397,3 +397,37 @@ button[data-tip], a[data-tip] { cursor: pointer; }
 .coat td.neg { color: var(--red); }
 .coat tr.grp td.num, .coat tr.sub td.num { font-weight: 700; }
 .coat td:nth-child(2) { min-width: 190px; } .coat td:nth-child(3), .coat td:nth-child(4), .coat td:nth-child(6) { white-space: nowrap; }
+
+/* ---------- tab halaman (menu dibuka sebagai tab, bisa ditutup) ---------- */
+.tabs { position: sticky; top: 56px; z-index: 19; display: flex; align-items: flex-end; gap: 3px; min-height: 40px; padding: 6px 14px 0; box-sizing: border-box; background: #e4e9f0; border-bottom: 1px solid var(--line2); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { position: relative; flex: 0 0 auto; display: flex; align-items: center; max-width: 230px; height: 33px; border: 1px solid transparent; border-bottom: 0; border-radius: 9px 9px 0 0; color: var(--ink2); transition: background .15s; }
+.tab:hover { background: rgba(255, 255, 255, .55); }
+.tab a { display: flex; align-items: center; gap: 6px; min-width: 0; height: 100%; padding: 0 4px 0 12px; color: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.tab a span { overflow: hidden; text-overflow: ellipsis; }
+.tab a .ic { width: 15px; height: 15px; flex: none; }
+.tab.pin a { padding-right: 12px; }
+.tab.on { background: var(--bg); border-color: var(--line2); color: var(--navy); height: 34px; margin-bottom: -1px; }
+.tab.on::before { content: ''; position: absolute; left: -1px; right: -1px; top: -1px; height: 3px; border-radius: 9px 9px 0 0; background: var(--blue); }
+.tab .tx { flex: none; width: 20px; height: 20px; margin-right: 6px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 5px; background: none; color: var(--muted); cursor: pointer; }
+.tab .tx .ic { width: 13px; height: 13px; }
+.tab .tx:hover { background: var(--red-soft); color: var(--red); }
+.tfill { flex: 1 0 8px; }
+.tall { flex: none; align-self: center; display: inline-flex; align-items: center; gap: 5px; height: 26px; margin-bottom: 4px; padding: 0 9px; border: 1px solid transparent; border-radius: 7px; background: none; color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.tall .ic { width: 13px; height: 13px; }
+.tall:hover { background: #fff; border-color: var(--line2); color: var(--red); }
+.tmenu { position: fixed; z-index: 90; min-width: 180px; padding: 5px; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--sh2); animation: rise .15s var(--ease); }
+.tmenu button { display: block; width: 100%; padding: 7px 10px; border: 0; border-radius: 7px; background: none; color: var(--ink); font-size: 12.8px; text-align: left; cursor: pointer; }
+.tmenu button:hover { background: var(--blue-soft); }
+.tpane { animation: fade .2s var(--ease); }
+/* menu samping disembunyikan (layar penuh) */
+@media (min-width: 981px) {
+  .top .menu { display: inline-grid; }
+  body.side-off .shell { grid-template-columns: minmax(0, 1fr); }
+  body.side-off .side { display: none; }
+}
+@media (max-width: 980px) {
+  .tabs { padding: 5px 8px 0; }
+  .tab { max-width: 170px; }
+  .tall span { display: none; }
+}
