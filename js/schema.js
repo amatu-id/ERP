@@ -493,7 +493,7 @@ function payOpen(ref, exceptId, kind) {
   }
   return round(o);
 }
-const payLabel = ref => { const d = D.get(ref); return d ? DT[d.kind].t + ' ' + (d.data.no || '') : ref; };
+const payLabel = ref => { const d = ref && D.get(ref); return d ? DT[d.kind].t + ' ' + (d.data.no || '') : (ref || ''); };
 function payables() { // dokumen hutang terbuka
   const L = ledger(), m = {};
   Object.values(L.ap).forEach(x => { if (/^117/.test(x.a)) return; const d = D.get(x.ref); if (!d || !PAYK.includes(d.kind)) return; m[x.ref] = (m[x.ref] || 0) + x.kre - x.deb; });

@@ -173,7 +173,13 @@ function rootOf(doc) {
   }
   return null;
 }
+/* arsip Graylite: lampu tetap ditampilkan, tetapi tidak dihitung sebagai proses berjalan atau terlambat */
 function roadOf(root) {
+  const r = roadOf0(root);
+  if (r && root.data.src === 'graylite') { r.steps.forEach(s => { if (s.st === 'now' || s.st === 'late') s.st = 'off'; }); Object.assign(r, { cur: -1, done: true, at: null, late: false, arsip: true }); }
+  return r;
+}
+function roadOf0(root) {
   if (!root) return null;
   if (root.kind === 'so') return root.data.unit === 'DPK' ? roadDPK(root) : roadSO(root);
   if (root.kind === 'bppb') return roadBPPB(root);

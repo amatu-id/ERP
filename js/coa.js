@@ -118,7 +118,7 @@ function ledger() {
   buildCOA();
   const L = { jr: [], moves: [], cost: {}, ar: {}, ap: {}, errs: [], stock: {}, lineCost: {} };
   const docs = [];
-  for (const d of S.docs.values()) if (!d.del && d.data.st === 'posted' && DT[d.kind] && DT[d.kind].jr) docs.push(d);
+  for (const d of S.docs.values()) if (!d.del && d.data.st === 'posted' && !d.data.noJr && DT[d.kind] && DT[d.kind].jr) docs.push(d); // noJr: arsip Graylite, tidak dijurnal
   docs.sort((a, b) => (a.data.tgl || '').localeCompare(b.data.tgl || '') || (KORDER[a.kind] ?? 50) - (KORDER[b.kind] ?? 50) || (a.created || '').localeCompare(b.created || ''));
   const st = L.stock; // kunci item|gudang → {q, v}
   const ctx = {

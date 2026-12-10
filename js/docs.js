@@ -95,11 +95,11 @@ async function formView(kind, id, el, q) {
   const master = T0.flow === 'none';
   let editable = can.write() && (master || ['draft', 'ditolak'].includes(st) || (!doc));
   const render = () => {
-    const chk = T0.check ? T0.check(d, docId) || {} : {};
+    const chk = T0.check && d.src !== 'graylite' ? T0.check(d, docId) || {} : {}; // arsip Graylite tidak divalidasi ulang
     const t = T0.total ? T0.total(d) : null;
     el.innerHTML = `<div class="doc">
       <div class="dhead"><a class="ib" href="#/d/${kind}" data-tip="Kembali|Ke daftar ${esc(T0.t)}.">${ic('chev', 'ic')}</a>
-      <div><h1>${esc(T0.long || T0.t)} ${d.no ? '<span class="muted">' + esc(d.no) + '</span>' : ''}</h1>${master ? '' : `<div style="margin-top:3px">${stBadge(st, { kind })}${d.ap1 && st === 'diajukan' ? ' <span class="muted" style="font-size:12px">Disetujui manager, menunggu direktur</span>' : ''}${d.src === 'ahgproduksi' ? ' <span class="tag" data-tip="Data migrasi|Dokumen ini dipindahkan dari aplikasi ahgproduksi.">Migrasi</span>' : ''}</div>`}</div>
+      <div><h1>${esc(T0.long || T0.t)} ${d.no ? '<span class="muted">' + esc(d.no) + '</span>' : ''}</h1>${master ? '' : `<div style="margin-top:3px">${stBadge(st, { kind })}${d.ap1 && st === 'diajukan' ? ' <span class="muted" style="font-size:12px">Disetujui manager, menunggu direktur</span>' : ''}${d.src === 'ahgproduksi' ? ' <span class="tag" data-tip="Data migrasi|Dokumen ini dipindahkan dari aplikasi ahgproduksi.">Migrasi</span>' : ''}${d.src === 'graylite' ? ' <span class="tag" data-tip="Data Graylite|Dokumen ini dipindahkan dari Graylite (ahg.graylite.com) sebagai arsip operasional. Tidak membentuk jurnal dan mutasi stok, karena buku besar memakai data ahgproduksi.">Graylite</span>' : ''}</div>`}</div>
       <div class="tools" id="f-act"></div></div>
       ${chk.err ? `<div class="err">${esc(chk.err)}</div>` : ''}${chk.warn ? `<div class="warn">${esc(chk.warn)}</div>` : ''}
       ${!master && doc ? `<div class="card mb"><div class="cb">${roadmapFor(doc) || ''}</div></div>` : ''}
