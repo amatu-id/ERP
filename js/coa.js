@@ -50,7 +50,7 @@ const COA_BASE = [
   ['221.01', 'Kredit Investasi', 'L', 'C', 'fin'], ['222.01', 'Hutang Sewa Pembiayaan (Leasing)', 'L', 'C', 'fin'], ['223.01', 'Hutang Pemegang Saham', 'L', 'C', 'fin'],
   ['3', 'EKUITAS', 'E', 'C', '', 1],
   ['311.01', 'Modal Disetor', 'E', 'C', 'fin'], ['321.01', 'Selisih Revaluasi Aset Tetap', 'E', 'C', 'non'],
-  ['331.01', 'Laba Ditahan', 'E', 'C', 'non'], ['332.01', 'Laba Tahun Berjalan', 'E', 'C', 'non'], ['333.01', 'Penyesuaian Saldo Awal', 'E', 'C', 'non'], ['333.02', 'Biaya Dibayar di Luar Sistem (Data Lama)', 'E', 'C', 'non'], ['334.01', 'Dividen', 'E', 'D', 'fin'],
+  ['331.01', 'Laba Ditahan', 'E', 'C', 'non'], ['332.01', 'Laba Tahun Berjalan', 'E', 'C', 'non'], ['333.01', 'Penyesuaian Saldo Awal', 'E', 'C', 'non'], ['333.02', 'Biaya Dibayar di Luar Sistem (Data Lama)', 'E', 'C', 'non'], ['333.03', 'Penerimaan Diterima di Luar Sistem (Data Lama)', 'E', 'C', 'non'], ['334.01', 'Dividen', 'E', 'D', 'fin'],
   ['4', 'PENDAPATAN USAHA', 'R', 'C', '', 1],
   ['411.01', 'Pendapatan Proyek', 'R', 'C', 'op'], ['411.02', 'Pendapatan Unit - Penjualan Produk', 'R', 'C', 'op'], ['411.03', 'Pendapatan Sewa Alat & Kendaraan (DPK)', 'R', 'C', 'op'],
   ['411.04', 'Pendapatan Unit ke Proyek (Internal)', 'R', 'C', 'op'], ['411.05', 'Pendapatan Usaha Lain', 'R', 'C', 'op'],
@@ -111,6 +111,25 @@ const itemOf = id => { const x = id && D.get(id); return x ? x.data : null; };
 const whOf = d => d.gud || ((d.bc || 'Head Office') + ' / ' + (AC.isProj(d) ? 'Proyek ' + (d.proj ? (D.get(d.proj) || { data: {} }).data.kode || '' : '') : (d.unit || 'Umum')));
 
 /* ---------- mesin buku besar: jurnal otomatis dari dokumen berstatus Posting ---------- */
+/* Jurnal proyek arsip Graylite (data.glJr). Kas & hutang Graylite tidak ikut dimigrasi, jadi pelunasan piutang
+   (dari sisa piutang laporan Graylite) memakai akun data lama: 333.03 penerimaan di luar sistem, 333.02 biaya dibayar di luar sistem. Opname Graylite
+   tidak memuat progress, jadi pendapatan proyek diakui saat invoice termin dan biaya saat barang/jasa diterima. */
+const GLJR = {
+  ip(doc) {
+    const d = doc.data, t = totals(d, { amt: l => num(l.jumlah) }), x = { proj: d.proj, unit: 'PRY' }, out = [];
+    if (d.jenis === 'Uang Muka') out.push({ a: '112.01', d: t.gross, ref: doc.id, pty: d.cust }, { a: '212.01', c: t.sub, ref: d.proj, pty: d.cust }, { a: '214.06', c: t.ppn });
+    else out.push({ a: '112.01', d: t.total, ref: doc.id, pty: d.cust }, { a: '112.06', d: t.ret, ref: d.proj, pty: d.cust }, { a: '212.01', d: t.um, ref: d.proj, pty: d.cust }, { a: '411.01', c: t.sub, ket: 'Pendapatan termin (Graylite)' }, { a: '214.06', c: t.ppn });
+    if (num(d.glBayar)) out.push({ a: '333.03', d: num(d.glBayar), ket: 'Pelunasan tercatat di Graylite' }, { a: '112.01', c: num(d.glBayar), ref: doc.id, pty: d.cust });
+    return out.map(l => Object.assign(l, x));
+  },
+  rcv(doc) {
+    const d = doc.data, x = { proj: d.proj, unit: 'PRY' };
+    const out = (d.lines || []).map(l => Object.assign({ a: '511.01', d: round(num(l.qty) * num(l.harga)), ket: (itemOf(l.item) || {}).nama || '' }, x));
+    out.push(Object.assign({ a: '333.02', c: sum(out, l => l.d), ket: 'Biaya proyek dibayar di Graylite' }, x));
+    return out;
+  },
+};
+const jrOf = d => d.data.glJr ? GLJR[d.kind] : !d.data.noJr && DT[d.kind] && DT[d.kind].jr;
 const KORDER = { ju: 0, aset: 1, stk: 2, rcv: 3, ops: 4, pi: 5, dc: 6, umb: 7, mu: 8, pr: 9, sj: 10, ts: 11, opn: 12, si: 13, ip: 14, ro: 15, kb: 16, kbr: 17, gaji: 18, dep: 19, ci: 20, co: 21, tf: 22 };
 let LEDGER = null, LEDGER_VER = -1;
 function ledger() {
@@ -118,7 +137,7 @@ function ledger() {
   buildCOA();
   const L = { jr: [], moves: [], cost: {}, ar: {}, ap: {}, errs: [], stock: {}, lineCost: {} };
   const docs = [];
-  for (const d of S.docs.values()) if (!d.del && d.data.st === 'posted' && !d.data.noJr && DT[d.kind] && DT[d.kind].jr) docs.push(d); // noJr: arsip Graylite, tidak dijurnal
+  for (const d of S.docs.values()) if (!d.del && d.data.st === 'posted' && jrOf(d)) docs.push(d); // noJr: arsip Graylite, tidak dijurnal; glJr: jurnal proyek Graylite
   docs.sort((a, b) => (a.data.tgl || '').localeCompare(b.data.tgl || '') || (KORDER[a.kind] ?? 50) - (KORDER[b.kind] ?? 50) || (a.created || '').localeCompare(b.created || ''));
   const st = L.stock; // kunci item|gudang → {q, v}
   const ctx = {
@@ -134,7 +153,7 @@ function ledger() {
   };
   for (const d of docs) {
     let lines;
-    try { lines = DT[d.kind].jr(d, ctx) || []; } catch (e) { L.errs.push({ doc: d, msg: e.message }); continue; }
+    try { lines = jrOf(d)(d, ctx) || []; } catch (e) { L.errs.push({ doc: d, msg: e.message }); continue; }
     lines = lines.filter(l => Math.abs(l.d || 0) > 0.004 || Math.abs(l.c || 0) > 0.004).map(l => {
       const x = { a: l.a, d: round(l.d || 0), c: round(l.c || 0), ket: l.ket || '', ref: l.ref || '', pty: l.pty || '', unit: l.unit || d.data.unit || '', bc: l.bc || d.data.bc || '', proj: l.proj || d.data.proj || '' };
       if (x.d < 0) { x.c -= x.d; x.d = 0; } if (x.c < 0) { x.d -= x.c; x.c = 0; }

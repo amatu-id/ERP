@@ -174,7 +174,7 @@ function home(el) {
     // tugas menunggu
     const me = S.user, task = [];
     for (const d of S.docs.values()) {
-      if (d.del || !DT[d.kind] || d.data.noJr) continue; const st = d.data.st, T0 = DT[d.kind]; // arsip Graylite tidak masuk daftar tugas
+      if (d.del || !DT[d.kind] || d.data.noJr || d.data.src === 'graylite') continue; const st = d.data.st, T0 = DT[d.kind]; // arsip Graylite tidak masuk daftar tugas
       if (st === 'diajukan' && T0.flow === 'appr' && can.approve()) { const need2 = T0.total && T0.total(d.data).total > LIMIT_DIR(); if (!need2 || !d.data.ap1 || can.director()) task.push([d, 'Menunggu persetujuan']); }
       else if (st === 'diajukan' && T0.flow === 'pgj' && me.divisi === 'Keuangan') task.push([d, 'Jadwalkan pembayaran (RPB)']);
       else if (st === 'rpb' && can.director()) task.push([d, 'Lembar Persetujuan Bayar']);
