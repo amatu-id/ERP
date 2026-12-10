@@ -388,3 +388,12 @@ button[data-tip], a[data-tip] { cursor: pointer; }
 @keyframes nflash { 0%, 40% { box-shadow: 0 0 0 3px rgba(47, 118, 201, .45); border-radius: 10px; } 100% { box-shadow: 0 0 0 0 transparent; } }
 @media (max-width: 760px) { .bell-pop { position: fixed; top: 60px; left: 12px; right: 12px; width: auto; } }
 .bp-lock { flex: none; align-self: center; font-size: 11px; color: var(--muted); border: 1px dashed var(--line2); border-radius: 6px; padding: 2px 6px; white-space: nowrap; }
+
+/* Chart of Accounts */
+.kpi.ok b { color: var(--green); } .kpi.bad b { color: var(--red); } .kpi.warn b { color: var(--amber); }
+.coat .ctog { display: inline-flex; width: 16px; height: 16px; margin-right: 4px; vertical-align: -3px; color: var(--muted); transition: transform .15s; }
+.coat .ctog .ic { width: 14px; height: 14px; }
+.coat .ctog.op { transform: rotate(90deg); }
+.coat td.neg { color: var(--red); }
+.coat tr.grp td.num, .coat tr.sub td.num { font-weight: 700; }
+.coat td:nth-child(2) { min-width: 190px; } .coat td:nth-child(3), .coat td:nth-child(4), .coat td:nth-child(6) { white-space: nowrap; }

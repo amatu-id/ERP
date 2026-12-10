@@ -82,7 +82,8 @@ function nGo(x) {
   bellOpen(false);
   const d = S.docs.get(x.doc);
   let h;
-  if (x.kind === 'cfg' || x.kind === 'coa') h = '#/set';
+  if (x.kind === 'cfg') h = '#/set';
+  else if (x.kind === 'coa') h = '#/coa' + (d && d.data.kode ? '?q=' + encodeURIComponent(d.data.kode) : '');
   else if (!DT[x.kind]) return toast('Jenis dokumen tidak dikenal.', 'bad');
   else if (!d || d.del) { toast('Dokumen ini sudah dihapus. Membuka daftar ' + kindName(x.kind) + '.'); h = '#/d/' + x.kind; }
   else h = docHref(d);
